@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Game: Since vs For</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            touch-action: none; /* Evita el scroll en móviles al jugar */
+        }
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Permite que los clics pasen al canvas */
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .pointer-events-auto {
+            pointer-events: auto;
+        }
+        /* Animación de feedback para respuestas correctas/incorrectas */
+        @keyframes flashCorrect {
+            0% { background-color: rgba(34, 197, 94, 0.4); }
+            100% { background-color: transparent; }
+        }
+        @keyframes flashWrong {
+            0% { background-color: rgba(239, 68, 68, 0.4); }
+            100% { background-color: transparent; }
+        }
+        .flash-correct { animation: flashCorrect 0.5s ease-out; }
+        .flash-wrong { animation: flashWrong 0.5s ease-out; }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <div id="ui-layer">
+        <!-- Barra superior: Puntuación, Vidas y Tiempo -->
+        <div class="flex justify-between items-start p-4 text-white font-bold text-xl drop-shadow-md w-full pointer-events-none">
+            <div class="flex flex-col gap-2 items-start">
+                <div class="flex gap-2 md:gap-4 flex-wrap">
+                    <div id="levelDisplay" class="bg-blue-600/80 px-4 py-2 rounded-lg backdrop-blur-sm shadow-[0_0_10px_rgba(37,99,235,0.5)]">Level: 1</div>
+                    <div id="scoreDisplay" class="bg-black/30 px-4 py-2 rounded-lg backdrop-blur-sm">Score: 0</div>
+                    <div id="timeDisplay" class="bg-purple-600/80 px-4 py-2 rounded-lg backdrop-blur-sm shadow-[0_0_10px_rgba(147,51,234,0.5)] flex items-center gap-2">
+                        ⏱ <span id="timeText">60s</span>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button id="pauseBtn" onclick="togglePause()" class="pointer-events-auto hidden bg-yellow-500/80 hover:bg-yellow-600 text-white text-sm md:text-base px-4 py-2 rounded-lg backdrop-blur-sm transition-transform transform hover:scale-105 shadow-[0_0_10px_rgba(234,179,8,0.5)] flex items-center gap-2">
+                        <span id="pauseIcon">⏸</span> <span id="pauseText">Pause</span>
+                    </button>
+                    <button id="soundBtn" onclick="initAudio(); toggleSound()" class="pointer-events-auto bg-gray-500/80 hover:bg-gray-600 text-white text-sm md:text-base px-4 py-2 rounded-lg backdrop-blur-sm transition-transform transform hover:scale-105 shadow-[0_0_10px_rgba(107,114,128,0.5)]">
+                        🔊 Sound On
+                    </button>
+                </div>
+            </div>
+            <div class="flex gap-2 md:gap-4 items-center">
+                <button id="restartBtn" onclick="startCountdown()" class="pointer-events-auto hidden bg-red-500/80 hover:bg-red-600 text-white text-sm md:text-base px-3 py-2 rounded-lg backdrop-blur-sm transition-transform transform hover:scale-105 shadow-[0_0_10px_rgba(239,68,68,0.5)]">
+                    ↻ Restart
+                </button>
+                <div id="livesDisplay" class="bg-black/30 px-4 py-2 rounded-lg backdrop-blur-sm text-red-400">❤️❤️❤️</div>
+            </div>
+        </div>
+
+        <!-- Pantalla de Inicio -->
+        <div id="startScreen" class="absolute inset-0 flex items-center justify-center pointer-events-auto bg-black/60 backdrop-blur-sm transition-opacity duration-300">
+            <div class="bg-white p-8 rounded-2xl shadow-2xl text-center max-w-md mx-4">
+                <h1 class="text-4xl font-extrabold text-blue-600 mb-4">Since vs For</h1>
+                <p class="text-gray-600 mb-6 text-lg">Tap or click the correct balloon ("since" or "for") falling from the sky to complete the sentence below.</p>
+                <div class="text-sm text-gray-500 mb-6 text-left bg-blue-50 p-4 rounded-lg">
+                    <ul class="list-disc pl-5">
+                        <li><b>Since:</b> A specific point in time (e.g., 2010, Monday).</li>
+                        <li><b>For:</b> A period of time (e.g., 3 years, 2 hours).</li>
+                    </ul>
+                </div>
+                
+                <h3 class="text-lg font-bold text-gray-700 mb-3">Select Difficulty:</h3>
+                <div class="flex flex-col gap-3">
+                    <button onclick="startCountdown('beginner')" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full text-xl transition-transform transform hover:scale-105 shadow-lg w-full">
+                        🟢 Beginner
+                    </button>
+                    <button onclick="startCountdown('normal')" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full text-xl transition-transform transform hover:scale-105 shadow-lg w-full">
+                        🔵 Normal
+                    </button>
+                    <button onclick="startCountdown('expert')" class="bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-8 rounded-full text-xl transition-transform transform hover:scale-105 shadow-lg w-full">
+                        🔴 Expert
+                    </button>
+                </div>
+                
+                <div class="mt-8 text-sm text-gray-400 font-medium tracking-wide">
+                    Powered by Hugo Luque
+                </div>
+            </div>
+        </div>
+
+        <!-- Pantalla de Fin de Juego -->
+        <div id="gameOverScreen" class="absolute inset-0 flex items-center justify-center pointer-events-auto bg-black/80 backdrop-blur-md hidden opacity-0 transition-opacity duration-300">
+            <div class="bg-white p-8 rounded-2xl shadow-2xl text-center max-w-md mx-4">
+                <h1 class="text-5xl font-extrabold text-red-500 mb-2">Game Over!</h1>
+                <p class="text-2xl text-gray-700 mb-6">Final Score: <span id="finalScore" class="font-bold text-blue-600">0</span></p>
+                <div class="flex flex-col gap-3">
+                    <button onclick="startCountdown(currentDifficulty)" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full text-xl transition-transform transform hover:scale-105 shadow-lg w-full">
+                        ↻ Play Again
+                    </button>
+                    <button onclick="showStartScreen()" class="bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-8 rounded-full text-xl transition-transform transform hover:scale-105 shadow-lg w-full">
+                        ⌂ Main Menu
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Oración en la parte inferior -->
+        <div id="sentenceContainer" class="p-6 pb-12 w-full flex justify-center hidden">
+            <div class="bg-white/95 backdrop-blur-md border-4 border-blue-400 shadow-[0_0_20px_rgba(59,130,246,0.5)] rounded-2xl p-4 px-8 max-w-3xl text-center">
+                <p id="sentenceText" class="text-2xl md:text-3xl font-bold text-gray-800">
+                    I have lived here <span class="text-blue-500 underline decoration-4">______</span> 2010.
+                </p>
+            </div>
+        </div>
+
+        <!-- Mensaje de Subida de Nivel -->
+        <div id="levelUpMessage" class="absolute inset-0 flex items-center justify-center pointer-events-none hidden z-50">
+            <h2 class="text-6xl md:text-8xl font-black text-yellow-400 drop-shadow-[0_0_20px_rgba(250,204,21,1)] transform scale-50 opacity-0 transition-all duration-500" id="levelUpText">Level 2!</h2>
+        </div>
+
+        <!-- Pantalla de Cuenta Regresiva -->
+        <div id="countdownScreen" class="absolute inset-0 flex items-center justify-center pointer-events-none hidden z-50 bg-black/30 backdrop-blur-sm">
+            <h1 id="countdownText" class="text-9xl md:text-[12rem] font-black text-white drop-shadow-[0_0_30px_rgba(255,255,255,1)] transform transition-transform duration-200">3</h1>
+        </div>
+
+        <!-- Pantalla de Pausa -->
+        <div id="pauseScreen" class="absolute inset-0 flex items-center justify-center pointer-events-auto bg-black/50 backdrop-blur-md hidden z-40">
+            <div class="text-center">
+                <h1 class="text-6xl md:text-8xl font-black text-white mb-8 tracking-widest drop-shadow-[0_0_15px_rgba(255,255,255,0.8)]">PAUSED</h1>
+                <button onclick="togglePause()" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-10 rounded-full text-xl md:text-2xl transition-transform transform hover:scale-105 shadow-lg">
+                    ▶ Resume
+                </button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Elementos UI
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const livesDisplay = document.getElementById('livesDisplay');
+    const sentenceText = document.getElementById('sentenceText');
+    const startScreen = document.getElementById('startScreen');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const sentenceContainer = document.getElementById('sentenceContainer');
+    const levelDisplay = document.getElementById('levelDisplay');
+
+    // Base de datos de preguntas
+    const questions = [
+        { q: "I have lived in this city ___ 2010.", a: "since" },
+        { q: "She has been studying ___ three hours.", a: "for" },
+        { q: "We haven't seen him ___ Monday.", a: "since" },
+        { q: "They have been married ___ 20 years.", a: "for" },
+        { q: "I have known her ___ a long time.", a: "for" },
+        { q: "It has been raining ___ yesterday morning.", a: "since" },
+        { q: "He has been sick ___ last week.", a: "since" },
+        { q: "I haven't eaten anything ___ 8 o'clock.", a: "since" },
+        { q: "She has been a teacher ___ a decade.", a: "for" },
+        { q: "We have been waiting here ___ 45 minutes.", a: "for" },
+        { q: "My family has owned this farm ___ 1950.", a: "since" },
+        { q: "I have had this car ___ five months.", a: "for" },
+        { q: "Nobody has lived in that house ___ many years.", a: "for" },
+        { q: "I haven't been on holiday ___ last summer.", a: "since" },
+        { q: "I have been waiting ___ 20 minutes.", a: "for" },
+        { q: "She hasn't called ___ last month.", a: "since" },
+        { q: "They have lived in Paris ___ five years.", a: "for" },
+        { q: "We have been friends ___ we were kids.", a: "since" },
+        { q: "He has been working here ___ 2018.", a: "since" },
+        { q: "I haven't seen a movie ___ ages.", a: "for" },
+        { q: "It has been snowing ___ three days.", a: "for" },
+        { q: "She has been asleep ___ 10 PM.", a: "since" },
+        { q: "We haven't taken a break ___ hours.", a: "for" },
+        { q: "He has been playing the piano ___ he was six.", a: "since" },
+        { q: "I have known him ___ a decade.", a: "for" },
+        { q: "They have been studying ___ morning.", a: "since" },
+        { q: "She has been on a diet ___ a few weeks.", a: "for" },
+        { q: "I haven't eaten meat ___ last year.", a: "since" },
+        { q: "We have been driving ___ 500 miles.", a: "for" },
+        { q: "He has been training ___ January.", a: "since" },
+        { q: "I have been reading this book ___ a month.", a: "for" },
+        { q: "They have been arguing ___ noon.", a: "since" },
+        { q: "She has been sad ___ her dog died.", a: "since" },
+        { q: "I have been practicing ___ two hours.", a: "for" },
+        { q: "We haven't visited them ___ 2020.", a: "since" },
+        { q: "He has been missing ___ Tuesday.", a: "since" },
+        { q: "I have been saving money ___ six months.", a: "for" },
+        { q: "They have been building the house ___ a year.", a: "for" },
+        { q: "She has been fluent in French ___ high school.", a: "since" },
+        { q: "I haven't felt this good ___ a long time.", a: "for" },
+        { q: "We have been lost ___ an hour.", a: "for" },
+        { q: "He has been my doctor ___ 15 years.", a: "for" },
+        { q: "I have been writing emails ___ 8 AM.", a: "since" },
+        { q: "They have been together ___ their wedding day.", a: "since" },
+        { q: "She has been waiting in line ___ 45 minutes.", a: "for" },
+        { q: "I haven't drunk coffee ___ yesterday.", a: "since" },
+        { q: "We have been planning the trip ___ weeks.", a: "for" },
+        { q: "He has been the manager ___ October.", a: "since" },
+        { q: "I have been standing here ___ a while.", a: "for" },
+        { q: "They have been complaining ___ they arrived.", a: "since" }
+    ];
+
+    // Variables del juego
+    let isPlaying = false;
+    let isPaused = false;
+    let score = 0;
+    let lives = 3;
+    let currentLevel = 1;
+    let currentQuestion = null;
+    let animationId;
+    
+    // Variables para las nuevas mecánicas
+    let timeLeft = 60;
+    let timerInterval = null;
+    let currentDifficulty = 'normal';
+    let floatingTexts = []; // Almacena los textos motivacionales
+
+    const difficultySettings = {
+        'beginner': { time: 90, speedMult: 0.5, spawnMult: 1.8, swayMult: 0.5, distractors: false },
+        'normal':   { time: 60, speedMult: 1.0, spawnMult: 1.0, swayMult: 1.0, distractors: false },
+        'expert':   { time: 45, speedMult: 1.8, spawnMult: 0.5, swayMult: 2.5, distractors: true }
+    };
+
+    const motivationalPhrases = [
+        "Excellent!", "Wonderful!", "Wow!", "You're a genius!", 
+        "Awesome!", "Great job!", "Perfect!", "Brilliant!", 
+        "Fantastic!", "Amazing!"
+    ];
+    
+    // --- AUDIO SYSTEM (Web Audio API) ---
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx;
+    let soundEnabled = true;
+
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new AudioContext();
+            setInterval(stepMusic, 250); // Inicia el loop de música de fondo
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+    }
+
+    function playTone(freq, type, duration, vol=0.1) {
+        if(!soundEnabled || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    const sfx = {
+        shoot: () => {
+            if(!soundEnabled || !audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+        },
+        pop: () => {
+            if(!soundEnabled || !audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(200, audioCtx.currentTime + 0.05);
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.05);
+        },
+        correct: () => {
+            playTone(440, 'sine', 0.1, 0.1);
+            setTimeout(() => playTone(554, 'sine', 0.1, 0.1), 100);
+            setTimeout(() => playTone(659, 'sine', 0.2, 0.15), 200);
+        },
+        wrong: () => {
+            playTone(150, 'sawtooth', 0.3, 0.15);
+            setTimeout(() => playTone(100, 'sawtooth', 0.4, 0.15), 150);
+        },
+        levelUp: () => {
+            [440, 554, 659, 880].forEach((f, i) => {
+                setTimeout(() => playTone(f, 'square', 0.2, 0.1), i * 100);
+            });
+        },
+        gameOver: () => {
+            [300, 250, 200, 150].forEach((f, i) => {
+                setTimeout(() => playTone(f, 'sawtooth', 0.4, 0.15), i * 300);
+            });
+        }
+    };
+
+    // Música de fondo (Arpegio simple)
+    const musicSequence = [220, 261.63, 329.63, 261.63, 220, 329.63, 392.00, 329.63];
+    let musicStep = 0;
+    function stepMusic() {
+        if(soundEnabled && isPlaying && !isPaused) {
+            playTone(musicSequence[musicStep % musicSequence.length] / 2, 'triangle', 0.2, 0.03);
+            musicStep++;
+        }
+    }
+
+    function toggleSound() {
+        soundEnabled = !soundEnabled;
+        const soundBtn = document.getElementById('soundBtn');
+        if (soundEnabled) {
+            soundBtn.innerHTML = '🔊 Sound On';
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        } else {
+            soundBtn.innerHTML = '🔇 Sound Off';
+        }
+    }
+    // --- FIN AUDIO SYSTEM ---
+
+    // --- FUNCIONES DE DIBUJO DE PAISAJE MODULARES ---
+    function drawSky(c1, c2, c3) {
+        let grad = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.7);
+        grad.addColorStop(0, c1);
+        grad.addColorStop(0.5, c2);
+        grad.addColorStop(1, c3);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function drawCelestialBody(x, y, radius, glow1, glow2, glow3) {
+        let glow = ctx.createRadialGradient(x, y, radius * 0.2, x, y, radius);
+        glow.addColorStop(0, glow1);
+        glow.addColorStop(0.2, glow2);
+        glow.addColorStop(1, glow3);
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function drawMountainRange(color, heightOffset, roughness, scale, offsetStr) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(0, canvas.height);
+        
+        let points = Math.ceil(canvas.width / 20); // Más puntos para suavidad
+        let step = canvas.width / points;
+        for(let i = 0; i <= points; i++) {
+            let x = i * step;
+            let wave1 = Math.sin((i + offsetStr) * scale) * roughness;
+            let wave2 = Math.cos((i + offsetStr) * scale * 2.3) * (roughness * 0.4);
+            let wave3 = Math.sin((i + offsetStr) * scale * 5.1) * (roughness * 0.15);
+            let y = canvas.height - heightOffset - wave1 - wave2 - wave3;
+            ctx.lineTo(x, y);
+        }
+        ctx.lineTo(canvas.width, canvas.height);
+        ctx.fill();
+    }
+
+    function drawCityRange(color, heightOffset, seed) {
+        ctx.fillStyle = color;
+        let x = 0;
+        let i = 0;
+        while (x < canvas.width) {
+            let wave = Math.sin(i * 0.5 + seed) * 0.5 + Math.cos(i * 0.8 + seed * 2) * 0.5;
+            let height = canvas.height - heightOffset + wave * 60;
+            let width = 30 + (Math.sin(i + seed) + 1) * 25;
+            ctx.fillRect(x, height, width + 1, canvas.height - height);
+            x += width;
+            i++;
+        }
+    }
+
+    function drawGround(c1, c2, height) {
+        let grad = ctx.createLinearGradient(0, canvas.height - height, 0, canvas.height);
+        grad.addColorStop(0, c1);
+        grad.addColorStop(1, c2);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, canvas.height - height, canvas.width, height);
+    }
+
+    function drawCloud(x, y, scale, opacity, color="255, 255, 255") {
+        ctx.fillStyle = `rgba(${color}, ${opacity})`;
+        ctx.beginPath();
+        ctx.arc(x, y, 30 * scale, Math.PI * 0.5, Math.PI * 1.5);
+        ctx.arc(x + 25 * scale, y - 15 * scale, 35 * scale, Math.PI * 1, Math.PI * 2);
+        ctx.arc(x + 55 * scale, y - 10 * scale, 30 * scale, Math.PI * 1, Math.PI * 2);
+        ctx.arc(x + 75 * scale, y, 25 * scale, Math.PI * 1.5, Math.PI * 0.5);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    // Dibujo del paisaje principal
+    function drawLandscape() {
+        let themeIndex = (currentLevel - 1) % 10;
+        let sunX = canvas.width * 0.85;
+        let sunY = canvas.height * 0.25;
+
+        switch(themeIndex) {
+            case 0: // 1. Praderas
+                drawSky("#1e3c72", "#2a5298", "#87ceeb");
+                drawCelestialBody(sunX, sunY, 120, "rgba(255, 255, 200, 1)", "rgba(255, 230, 100, 0.8)", "rgba(255, 200, 50, 0)");
+                drawMountainRange("#3b4c6b", canvas.height * 0.45, 60, 0.3, 10);
+                drawMountainRange("#2d4a52", canvas.height * 0.35, 45, 0.4, 25);
+                drawMountainRange("#1e4f3a", canvas.height * 0.20, 30, 0.5, 5);
+                drawCloud(canvas.width * 0.15, canvas.height * 0.15, 1.2, 0.6);
+                drawCloud(canvas.width * 0.75, canvas.height * 0.18, 1.4, 0.7);
+                drawGround("#1c4532", "#0d2419", 80);
+                break;
+            case 1: // 2. Desierto
+                drawSky("#ff7e5f", "#feb47b", "#ffe29f");
+                drawCelestialBody(sunX, sunY, 150, "rgba(255, 255, 255, 1)", "rgba(255, 200, 100, 0.8)", "rgba(255, 150, 50, 0)");
+                drawMountainRange("#d4a373", canvas.height * 0.40, 20, 0.1, 5); // Dunas suaves
+                drawMountainRange("#e9b872", canvas.height * 0.30, 15, 0.15, 15);
+                drawMountainRange("#f4d06f", canvas.height * 0.20, 25, 0.12, 30);
+                drawGround("#d4a373", "#c19a6b", 80);
+                break;
+            case 2: // 3. Costa / Océano
+                drawSky("#00b4db", "#0083b0", "#7bc6cc");
+                drawCelestialBody(sunX, sunY, 100, "rgba(255, 255, 220, 1)", "rgba(255, 240, 150, 0.8)", "rgba(255, 200, 50, 0)");
+                drawMountainRange("#88d8b0", canvas.height * 0.35, 30, 0.6, 10); // Isla lejana
+                drawMountainRange("#006994", canvas.height * 0.25, 10, 0.8, 40); // Olas fondo
+                drawMountainRange("#005a84", canvas.height * 0.20, 15, 1.0, 50); // Olas frente
+                drawCloud(canvas.width * 0.2, canvas.height * 0.2, 1, 0.8);
+                drawGround("#f6d365", "#fda085", 60); // Playa
+                break;
+            case 3: // 4. Ciudad de Noche
+                drawSky("#0f2027", "#203a43", "#2c5364");
+                drawCelestialBody(sunX, sunY, 80, "rgba(255, 255, 255, 1)", "rgba(200, 200, 255, 0.5)", "rgba(100, 150, 255, 0)"); // Luna
+                drawCityRange("#1a252c", canvas.height * 0.45, 10);
+                drawCityRange("#11181e", canvas.height * 0.30, 42);
+                drawCityRange("#080c0f", canvas.height * 0.15, 84);
+                drawGround("#111", "#000", 60);
+                break;
+            case 4: // 5. Montañas Nevadas
+                drawSky("#2980b9", "#6dd5fa", "#ffffff");
+                drawCelestialBody(sunX, sunY, 90, "rgba(255, 255, 255, 1)", "rgba(200, 250, 255, 0.6)", "rgba(150, 200, 255, 0)");
+                drawMountainRange("#b2bec3", canvas.height * 0.55, 120, 0.4, 0); // Picos muy altos
+                drawMountainRange("#dfe6e9", canvas.height * 0.40, 90, 0.5, 20);
+                drawMountainRange("#ffffff", canvas.height * 0.25, 70, 0.6, 40);
+                drawCloud(canvas.width * 0.5, canvas.height * 0.3, 1.5, 0.5);
+                drawGround("#ecf0f1", "#bdc3c7", 80);
+                break;
+            case 5: // 6. Valle al Atardecer
+                drawSky("#355c7d", "#6c5b7b", "#c06c84");
+                drawCelestialBody(canvas.width / 2, canvas.height * 0.5, 180, "rgba(255, 100, 50, 1)", "rgba(255, 50, 50, 0.8)", "rgba(200, 0, 50, 0)"); // Sol bajo
+                drawMountainRange("#2a1b38", canvas.height * 0.45, 50, 0.3, 12);
+                drawMountainRange("#443153", canvas.height * 0.30, 40, 0.4, 34);
+                drawMountainRange("#1f1126", canvas.height * 0.15, 30, 0.5, 56);
+                drawGround("#1a0f20", "#0d0710", 70);
+                break;
+            case 6: // 7. Selva Profunda
+                drawSky("#134e5e", "#71b280", "#a8e063");
+                drawCelestialBody(sunX, sunY, 100, "rgba(255, 255, 200, 0.8)", "rgba(200, 255, 150, 0.5)", "rgba(100, 255, 100, 0)");
+                drawMountainRange("#0f380f", canvas.height * 0.50, 20, 1.5, 1); // Colinas muy densas/rugosas
+                drawMountainRange("#1a472a", canvas.height * 0.35, 25, 1.2, 5);
+                drawMountainRange("#2d5a27", canvas.height * 0.20, 30, 0.9, 9);
+                drawCloud(canvas.width * 0.3, canvas.height * 0.1, 1, 0.4, "200, 255, 200");
+                drawGround("#0a2210", "#051108", 80);
+                break;
+            case 7: // 8. Volcán / Lava
+                drawSky("#430000", "#220000", "#000000");
+                drawCelestialBody(sunX, sunY, 120, "rgba(255, 50, 0, 1)", "rgba(200, 0, 0, 0.8)", "rgba(100, 0, 0, 0)"); // Sol rojo/Luna de sangre
+                drawMountainRange("#1a0000", canvas.height * 0.50, 100, 0.3, 8); // Montañas negras
+                drawMountainRange("#330000", canvas.height * 0.35, 70, 0.4, 18);
+                drawMountainRange("#000000", canvas.height * 0.20, 50, 0.5, 28);
+                drawGround("#d35400", "#c0392b", 80); // Suelo de lava
+                break;
+            case 8: // 9. Lago Tranquilo
+                drawSky("#4ca1af", "#c4e0e5", "#e0ebeb");
+                drawMountainRange("#5b8c85", canvas.height * 0.40, 50, 0.3, 10);
+                drawMountainRange("#436b63", canvas.height * 0.30, 40, 0.4, 20);
+                // Agua plana
+                ctx.fillStyle = "#2980b9";
+                ctx.fillRect(0, canvas.height - (canvas.height * 0.3), canvas.width, canvas.height * 0.3);
+                // Lineas de reflejo de agua
+                ctx.fillStyle = "rgba(255, 255, 255, 0.2)";
+                for(let w=0; w<10; w++) {
+                    ctx.fillRect(Math.random() * canvas.width, canvas.height - (Math.random() * canvas.height * 0.3), Math.random() * 100 + 20, 3);
+                }
+                drawGround("#1f618d", "#154360", 40); // Orilla
+                break;
+            case 9: // 10. Mundo Alienígena
+                drawSky("#4b1248", "#f0c27b", "#cb2d3e");
+                drawCelestialBody(sunX, sunY, 110, "rgba(100, 255, 100, 1)", "rgba(50, 200, 50, 0.8)", "rgba(0, 150, 0, 0)"); // Sol verde
+                drawMountainRange("#654ea3", canvas.height * 0.45, 80, 0.3, 13);
+                drawMountainRange("#eaafc8", canvas.height * 0.30, 60, 0.4, 23);
+                drawMountainRange("#3f2b96", canvas.height * 0.15, 40, 0.5, 33);
+                drawCloud(canvas.width * 0.2, canvas.height * 0.15, 1.2, 0.5, "255, 150, 255"); // Nubes rosadas
+                drawGround("#20002c", "#cbb4d4", 80);
+                break;
+        }
+    }
+
+    // Entidades y Colores
+    let targets = [];
+    let particles = [];
+    const balloonColors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6'];
+
+    // Ajustar tamaño del canvas
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Crear texto flotante motivacional
+    function createMotivationalText(x, y) {
+        const phrase = motivationalPhrases[Math.floor(Math.random() * motivationalPhrases.length)];
+        floatingTexts.push({
+            x: x,
+            y: y,
+            text: phrase,
+            life: 1.0,  // Opacidad (1 a 0)
+            vy: -1.5    // Velocidad hacia arriba
+        });
+    }
+
+    // Controles: Tocar o hacer clic en los globos
+    canvas.addEventListener('pointerdown', (e) => {
+        if (!isPlaying || isPaused) return;
+        
+        // Obtener coordenadas exactas del clic/toque relativas al canvas
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const clickX = (e.clientX - rect.left) * scaleX;
+        const clickY = (e.clientY - rect.top) * scaleY;
+
+        // Comprobar colisión desde el último globo (el que se dibuja por encima)
+        for (let i = targets.length - 1; i >= 0; i--) {
+            let t = targets[i];
+            
+            // Usamos una hitbox circular generosa (radio * 1.5) para que sea fácil en celulares
+            let dx = clickX - t.currentX;
+            let dy = clickY - t.y;
+            let distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (distance < t.radius * 1.5) {
+                sfx.pop();
+                createExplosion(t.currentX, t.y, t.color);
+                
+                if (t.text === currentQuestion.a) {
+                    // Correcto
+                    score += 10;
+                    createMotivationalText(t.currentX, t.y); // Aparece mensaje motivacional
+                    
+                    let newLevel = Math.floor(score / 50) + 1;
+                    if (newLevel > currentLevel) {
+                        currentLevel = newLevel;
+                        timeLeft += 15; // +15 segundos por subir de nivel
+                        showLevelUpMessage();
+                        sfx.levelUp();
+                    } else {
+                        timeLeft += 3; // +3 segundos por cada acierto
+                        sfx.correct();
+                    }
+
+                    // Actualizar el cronómetro visualmente y quitar la alerta roja si es necesario
+                    document.getElementById('timeText').innerText = `${timeLeft}s`;
+                    if (timeLeft > 10) {
+                        document.getElementById('timeDisplay').classList.add('bg-purple-600/80');
+                        document.getElementById('timeDisplay').classList.remove('bg-red-600/80', 'animate-pulse');
+                    }
+
+                    triggerScreenFlash(true);
+                    nextQuestion();
+                } else {
+                    // Incorrecto
+                    lives -= 1;
+                    sfx.wrong();
+                    triggerScreenFlash(false);
+                }
+                
+                updateUI();
+                targets.splice(i, 1);
+                break; // Solo reventar un globo por toque
+            }
+        }
+    });
+
+    // Control del temporizador
+    function startTimer() {
+        if (timerInterval) clearInterval(timerInterval);
+        
+        document.getElementById('timeText').innerText = `${timeLeft}s`;
+        
+        timerInterval = setInterval(() => {
+            if (!isPaused && isPlaying) {
+                timeLeft--;
+                document.getElementById('timeText').innerText = `${timeLeft}s`;
+                
+                // Cambiar color a rojo si quedan menos de 10 segundos
+                if (timeLeft <= 10) {
+                    document.getElementById('timeDisplay').classList.remove('bg-purple-600/80');
+                    document.getElementById('timeDisplay').classList.add('bg-red-600/80', 'animate-pulse');
+                }
+                
+                if (timeLeft <= 0) {
+                    gameOver();
+                }
+            }
+        }, 1000);
+    }
+
+    // Lógica principal del juego (Ahora dividida en cuenta regresiva y arranque real)
+    function startCountdown(difficulty = currentDifficulty) {
+        initAudio(); // Iniciar audio
+        
+        currentDifficulty = difficulty;
+        
+        // Ocultar interfaces
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        sentenceContainer.classList.add('hidden');
+        document.getElementById('restartBtn').classList.add('hidden');
+        document.getElementById('pauseBtn').classList.add('hidden');
+        
+        const countdownScreen = document.getElementById('countdownScreen');
+        const countdownText = document.getElementById('countdownText');
+        countdownScreen.classList.remove('hidden');
+        
+        // Dibujar el fondo para que no esté negro durante el conteo
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        drawLandscape();
+
+        let count = 3;
+        countdownText.innerText = count;
+        countdownText.className = "text-9xl md:text-[12rem] font-black text-white drop-shadow-[0_0_30px_rgba(255,255,255,1)] transform scale-100 transition-transform duration-200";
+        
+        // Primer pitido
+        playTone(440, 'sine', 0.1, 0.1);
+
+        let countdownInterval = setInterval(() => {
+            count--;
+            if (count > 0) {
+                countdownText.innerText = count;
+                // Truco para reiniciar la animación CSS
+                countdownText.classList.remove('scale-100');
+                countdownText.classList.add('scale-50');
+                setTimeout(() => countdownText.classList.remove('scale-50'), 50);
+                setTimeout(() => countdownText.classList.add('scale-100'), 50);
+                
+                playTone(440, 'sine', 0.1, 0.1); // Pitido normal
+            } else if (count === 0) {
+                countdownText.innerText = "GO!";
+                countdownText.classList.replace('text-white', 'text-green-400');
+                countdownText.classList.replace('drop-shadow-[0_0_30px_rgba(255,255,255,1)]', 'drop-shadow-[0_0_30px_rgba(74,222,128,1)]');
+                countdownText.classList.remove('scale-100');
+                countdownText.classList.add('scale-150');
+                
+                playTone(880, 'sine', 0.3, 0.15); // Pitido agudo para GO
+            } else {
+                clearInterval(countdownInterval);
+                countdownScreen.classList.add('hidden');
+                beginActiveGame(); // Iniciar el juego real
+            }
+        }, 1000);
+    }
+
+    function beginActiveGame() {
+        const config = difficultySettings[currentDifficulty];
+        
+        // Mostrar interfaces activas
+        sentenceContainer.classList.remove('hidden');
+        document.getElementById('restartBtn').classList.remove('hidden');
+        document.getElementById('pauseBtn').classList.remove('hidden');
+        document.getElementById('pauseScreen').classList.add('hidden');
+        
+        // Resetear estilos del temporizador
+        document.getElementById('timeDisplay').classList.add('bg-purple-600/80');
+        document.getElementById('timeDisplay').classList.remove('bg-red-600/80', 'animate-pulse');
+        
+        isPaused = false;
+        score = 0;
+        lives = 3;
+        currentLevel = 1;
+        timeLeft = config.time;
+        targets = [];
+        particles = [];
+        floatingTexts = []; // Limpiar textos motivacionales
+        updateUI();
+        nextQuestion();
+        
+        isPlaying = true;
+        startTimer();
+        
+        if (animationId) cancelAnimationFrame(animationId);
+        gameLoop();
+    }
+
+    function showStartScreen() {
+        gameOverScreen.classList.add('hidden');
+        startScreen.classList.remove('hidden');
+    }
+
+    function gameOver() {
+        isPlaying = false;
+        if (timerInterval) clearInterval(timerInterval);
+        
+        sfx.gameOver();
+        sentenceContainer.classList.add('hidden');
+        document.getElementById('restartBtn').classList.add('hidden');
+        document.getElementById('pauseBtn').classList.add('hidden');
+        gameOverScreen.classList.remove('hidden');
+        // Pequeño delay para la animación de opacidad
+        setTimeout(() => gameOverScreen.classList.add('opacity-100'), 10);
+        document.getElementById('finalScore').innerText = score;
+    }
+
+    function nextQuestion() {
+        const randomIndex = Math.floor(Math.random() * questions.length);
+        currentQuestion = questions[randomIndex];
+        sentenceText.innerHTML = currentQuestion.q.replace('___', '<span class="text-blue-600 font-extrabold border-b-4 border-blue-600">______</span>');
+        
+        // Limpiar objetivos existentes para la nueva pregunta
+        targets = [];
+    }
+
+    function updateUI() {
+        levelDisplay.innerText = `Level: ${currentLevel}`;
+        scoreDisplay.innerText = `Score: ${score}`;
+        let hearts = '';
+        for(let i=0; i<lives; i++) hearts += '❤️';
+        livesDisplay.innerText = hearts;
+        
+        if(lives <= 0) {
+            gameOver();
+        }
+    }
+
+    function showLevelUpMessage() {
+        const msg = document.getElementById('levelUpMessage');
+        const text = document.getElementById('levelUpText');
+        text.innerText = `Level ${currentLevel}!`;
+        msg.classList.remove('hidden');
+        
+        // Entrar
+        setTimeout(() => {
+            text.classList.remove('scale-50', 'opacity-0');
+            text.classList.add('scale-100', 'opacity-100');
+        }, 50);
+
+        // Salir
+        setTimeout(() => {
+            text.classList.remove('scale-100', 'opacity-100');
+            text.classList.add('scale-150', 'opacity-0');
+            setTimeout(() => {
+                msg.classList.add('hidden');
+                text.classList.remove('scale-150');
+                text.classList.add('scale-50');
+            }, 500);
+        }, 1500);
+    }
+
+    function togglePause() {
+        if (!isPlaying) return;
+        isPaused = !isPaused;
+        
+        const pauseScreen = document.getElementById('pauseScreen');
+        const pauseIcon = document.getElementById('pauseIcon');
+        const pauseText = document.getElementById('pauseText');
+
+        if (isPaused) {
+            pauseScreen.classList.remove('hidden');
+            pauseIcon.innerText = '▶';
+            pauseText.innerText = 'Resume';
+        } else {
+            pauseScreen.classList.add('hidden');
+            pauseIcon.innerText = '⏸';
+            pauseText.innerText = 'Pause';
+        }
+    }
+
+    // Función que faltaba para el destello de pantalla (Corrige el bug que congelaba el juego)
+    function triggerScreenFlash(isCorrect) {
+        const flashDiv = document.createElement('div');
+        flashDiv.className = `absolute inset-0 pointer-events-none z-30 ${isCorrect ? 'flash-correct' : 'flash-wrong'}`;
+        document.getElementById('ui-layer').appendChild(flashDiv);
+        setTimeout(() => {
+            if (flashDiv.parentNode) flashDiv.remove();
+        }, 500);
+    }
+
+    // Spawner de palabras
+    let spawnTimer = 0;
+    function spawnTargetsInterval() {
+        if (!isPlaying) return;
+        
+        const config = difficultySettings[currentDifficulty];
+        spawnTimer++;
+        
+        // Ajustar el spawnRate basado en el nivel y la dificultad elegida
+        let baseSpawnRate = Math.max(60, 150 - currentLevel * 10); 
+        let spawnRate = baseSpawnRate * config.spawnMult;
+        
+        if (spawnTimer >= spawnRate) {
+            spawnTimer = 0;
+            
+            const words = ["since", "for"];
+            const distractorWords = ["from", "during", "in", "at", "by", "until"]; // Palabras trampa para modo experto
+            
+            let wordToSpawn;
+            
+            // Si es experto, añadir probabilidad (40%) de globos "trampa" (distractores)
+            if (config.distractors && Math.random() > 0.6) {
+                wordToSpawn = distractorWords[Math.floor(Math.random() * distractorWords.length)];
+            } else {
+                // Modo normal/principiante (o si el experto no generó trampa)
+                wordToSpawn = Math.random() > 0.4 ? currentQuestion.a : words[Math.random() > 0.5 ? 0 : 1];
+            }
+
+            let randomColor = balloonColors[Math.floor(Math.random() * balloonColors.length)];
+            
+            // Ajustar velocidad basada en el nivel y la dificultad elegida
+            let baseSpeed = 0.6 + Math.random() * 0.7 + (currentLevel * 0.15);
+            
+            targets.push({
+                x: Math.random() * (canvas.width - 80) + 40,
+                currentX: 0,
+                y: -60,
+                radius: 35, 
+                height: 45, 
+                text: wordToSpawn,
+                speed: baseSpeed * config.speedMult, 
+                color: randomColor,
+                swayOffset: Math.random() * Math.PI * 2,
+                swaySpeed: (0.015 + Math.random() * 0.02) * config.swayMult, // Balanceo del viento adaptado a la dificultad
+                swayAmplitude: 20 * config.swayMult // Amplitud del balanceo adaptado
+            });
+        }
+    }
+
+    function createExplosion(x, y, color) {
+        for(let i=0; i<15; i++) {
+            particles.push({
+                x: x,
+                y: y,
+                vx: (Math.random() - 0.5) * 10,
+                vy: (Math.random() - 0.5) * 10,
+                life: 1,
+                color: color
+            });
+        }
+    }
+
+    function updateAndDrawGameObjects() {
+        // Globos (Objetivos)
+        for (let i = targets.length - 1; i >= 0; i--) {
+            let t = targets[i];
+            t.y += t.speed;
+            
+            // Físicas de balanceo simulando el viento
+            t.swayOffset += t.swaySpeed;
+            t.currentX = t.x + Math.sin(t.swayOffset) * t.swayAmplitude;
+
+            ctx.save();
+            ctx.translate(t.currentX, t.y);
+
+            // Cuerda del globo
+            ctx.beginPath();
+            ctx.moveTo(0, t.height);
+            ctx.bezierCurveTo(10, t.height + 20, -10, t.height + 40, 0, t.height + 60);
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            // Cuerpo del globo
+            ctx.fillStyle = t.color;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = t.color;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, t.radius, t.height, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Nudo del globo
+            ctx.beginPath();
+            ctx.moveTo(-5, t.height - 2);
+            ctx.lineTo(5, t.height - 2);
+            ctx.lineTo(8, t.height + 8);
+            ctx.lineTo(-8, t.height + 8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Brillo para dar efecto 3D
+            ctx.fillStyle = "rgba(255, 255, 255, 0.3)";
+            ctx.beginPath();
+            ctx.ellipse(-t.radius * 0.3, -t.height * 0.4, t.radius * 0.25, t.height * 0.3, Math.PI / 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Texto dentro del globo
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 20px 'Segoe UI'";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.shadowBlur = 4;
+            ctx.shadowColor = "rgba(0,0,0,0.6)";
+            ctx.fillText(t.text.toUpperCase(), 0, 0);
+            ctx.shadowBlur = 0;
+
+            ctx.restore();
+
+            // Eliminar si llega al fondo
+            if (t.y > canvas.height + 80) {
+                targets.splice(i, 1);
+            }
+        }
+
+        // Partículas de explosión
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.05;
+
+            if (p.life <= 0) {
+                particles.splice(i, 1);
+            } else {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        // Textos motivacionales flotantes
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+            let ft = floatingTexts[i];
+            ft.y += ft.vy;
+            ft.life -= 0.02; // Se desvanece gradualmente
+
+            if (ft.life <= 0) {
+                floatingTexts.splice(i, 1);
+            } else {
+                ctx.save();
+                ctx.globalAlpha = ft.life;
+                ctx.fillStyle = "#fbbf24"; // Amarillo ámbar dorado
+                ctx.font = "bold 32px 'Segoe UI'"; // Fuente más grande y negrita
+                ctx.textAlign = "center";
+                
+                // Efecto de borde negro para que resalte
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = "rgba(0, 0, 0, 0.8)";
+                ctx.strokeText(ft.text, ft.x, ft.y);
+                
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = "rgba(251, 191, 36, 0.8)"; // Resplandor brillante
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+            }
+        }
+    }
+
+    function gameLoop() {
+        if (!isPaused) {
+            // Limpiar canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Dibujar elementos
+            drawLandscape();
+            
+            if (isPlaying) {
+                spawnTargetsInterval();
+                updateAndDrawGameObjects();
+            }
+        }
+
+        animationId = requestAnimationFrame(gameLoop);
+    }
+
+    // Iniciar el loop de renderizado inicial (solo fondo)
+    drawLandscape();
+
+</script>
+</body>
+</html>
